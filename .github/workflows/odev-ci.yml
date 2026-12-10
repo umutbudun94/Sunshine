@@ -1,0 +1,119 @@
+name: odev-ci                                             # İş akışının adı (Actions sayfasında görünür)
+
+# Ödev yeniliklerini (4 commit) upstream'in temel commit'ine uygular, odev-yenilikler dalına iter,  # Amaç
+# web arayüzü testlerini ve Linux derlemesiyle tüm C++ test takımını çalıştırır.  # Ne doğrulanıyor
+on:                                                       # Ne zaman çalışacağı
+  push:                                                   # Push olduğunda
+    branches: [odev-ci]                                   # Yalnızca odev-ci dalına
+    paths: [".github/workflows/odev-ci.yml"]              # Ve yalnızca bu dosya değiştiğinde
+  workflow_dispatch:                                      # Elle de başlatılabilir
+
+permissions: {}                                           # Varsayılan izin yok; işler kendi izinlerini alır
+
+env:                                                      # Bütün işlerde geçerli değişkenler
+  BASE: 3c65730a2bc9bd43eadefb50f72baff948c91644          # Upstream SunshineStream/Sunshine temel commit'i
+  PATCH_SHA256: 41a4411cd8c58104a380b63256af275617ea0edb45c1a125d07230690dcbca54   # Yamanın beklenen özeti
+
+jobs:                                                     # İşler
+  apply:                                                  # 1. iş: yamayı uygula ve dalı it
+    name: Apply the patch series                          # Görünen ad
+    runs-on: ubuntu-latest                                # Ubuntu makinesi
+    permissions:                                          # İzinler
+      contents: write                                     # Dal itmek için
+    outputs:                                              # Sonraki işlere aktarılanlar
+      head: ${{ steps.am.outputs.head }}                  # Yeni dalın başı
+    steps:                                                # Adımlar
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1  — odev-ci dalını indirir
+        with:                                             # Ayarlar
+          fetch-depth: 0                                  # Tüm geçmiş (temel commit'e geçmek için)
+      - name: Rebuild and verify the patch                # Yamayı parçalardan birleştir
+        run: |                                            # Kabuk betiği
+          set -euo pipefail                               # Hata olursa dur
+          cat odev/patch.b64.0 odev/patch.b64.1 odev/patch.b64.2 | base64 -d | gunzip > "$RUNNER_TEMP/odev.patch"   # Parçaları birleştir, çöz, aç
+          echo "$PATCH_SHA256  $RUNNER_TEMP/odev.patch" | sha256sum -c -   # Özeti doğrula
+          grep -c '^Subject: \[PATCH' "$RUNNER_TEMP/odev.patch"   # Commit sayısını yaz
+      - name: Apply on the upstream base and push         # Uygula ve it
+        id: am                                            # Adım kimliği
+        run: |                                            # Kabuk betiği
+          set -euo pipefail                               # Hata olursa dur
+          git config user.name "Umut Büdün"               # Commit yapan adı
+          git config user.email "umutbudun94@users.noreply.github.com"   # Commit yapan e-postası
+          git checkout -B odev-yenilikler "$BASE"         # Temel commit'ten yeni dal
+          git am --committer-date-is-author-date "$RUNNER_TEMP/odev.patch"   # Dört commit'i uygula
+          git log --oneline "$BASE"..HEAD                 # Uygulanan commit'leri göster
+          git push origin odev-yenilikler                 # Dalı it (commit tarihleri sabit olduğu için tekrar çalıştırmada aynı SHA)
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"   # Başı aktar
+
+  web:                                                    # 2. iş: web arayüzü testleri
+    name: Web UI tests (Vitest) and build                 # Görünen ad
+    needs: apply                                          # Önce yama uygulanmalı
+    runs-on: ubuntu-latest                                # Ubuntu makinesi
+    permissions:                                          # İzinler
+      contents: read                                      # Yalnızca okuma
+    steps:                                                # Adımlar
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1  — yamalı dalı indirir
+        with:                                             # Ayarlar
+          ref: ${{ needs.apply.outputs.head }}            # Yeni dalın başı
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0  — Node kurar
+      - run: npm ci --ignore-scripts                      # Bağımlılıkları kur
+      - run: npm test                                     # Tüm Vitest testlerini kapsam ölçümüyle çalıştır
+      - run: npm run build                                # Web arayüzünü derle
+
+  format:                                                 # 3. iş: C++ biçim kontrolü
+    name: clang-format check of changed C++ files         # Görünen ad
+    needs: apply                                          # Önce yama uygulanmalı
+    runs-on: ubuntu-24.04                                 # clang-format 18 bu imajda var
+    permissions:                                          # İzinler
+      contents: read                                      # Yalnızca okuma
+    steps:                                                # Adımlar
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1  — yamalı dalı indirir
+        with:                                             # Ayarlar
+          ref: ${{ needs.apply.outputs.head }}            # Yeni dalın başı
+          fetch-depth: 0                                  # Fark için geçmiş gerekli
+      - run: |                                            # Kabuk betiği
+          set -euo pipefail                               # Hata olursa dur
+          command -v clang-format-18 || sudo apt-get install -y clang-format-18   # Yoksa kur
+          clang-format-18 --version                       # Sürümü yaz
+          files=$(git diff --name-only "$BASE" HEAD -- '*.cpp' '*.h')   # Değişen C++ dosyaları
+          echo "$files"                                   # Listeyi yaz
+          clang-format-18 --dry-run --Werror --style=file $files   # Biçim farkı varsa başarısız ol
+
+  linux:                                                  # 4. iş: Linux derlemesi ve C++ testleri
+    name: Linux build and C++ tests                       # Görünen ad
+    needs: apply                                          # Önce yama uygulanmalı
+    runs-on: ubuntu-22.04                                 # Upstream CI ile aynı imaj
+    permissions:                                          # İzinler
+      contents: read                                      # Yalnızca okuma
+    steps:                                                # Adımlar
+      - uses: LizardByte/actions/actions/more_space@81873587bacc6842098865a35bbb32f2f21cee3b  # v2026.1123.33249  — disk yer açar
+        with:                                             # Ayarlar
+          clean-all: true                                 # Gereksiz araçları sil
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1  — yamalı dalı indirir
+        with:                                             # Ayarlar
+          ref: ${{ needs.apply.outputs.head }}            # Yeni dalın başı
+          submodules: recursive                           # Alt modüllerle birlikte
+      - name: Install dependencies                        # Upstream CI ile aynı paketler
+        run: |                                            # Kabuk betiği
+          sudo add-apt-repository universe                # universe deposunu aç
+          sudo apt-get install -y libdrm-dev libfuse2 libgl-dev libwayland-dev libx11-xcb-dev libxcb-dri3-dev libxfixes-dev libxtst-dev   # Derleme bağımlılıkları
+      - name: Build                                       # Upstream'in derleme betiği
+        run: |                                            # Kabuk betiği
+          chmod +x ./scripts/linux_build.sh               # Çalıştırılabilir yap
+          ./scripts/linux_build.sh --skip-cleanup --skip-package --ubuntu-test-repo --appimage-build   # Upstream CI ile aynı seçenekler
+      - uses: LizardByte/actions/actions/virtual_desktop@81873587bacc6842098865a35bbb32f2f21cee3b  # v2026.1123.33249  — sanal masaüstü (X11)
+      - name: Run the new and affected tests              # Önce yeniliklerin testleri
+        working-directory: build/tests                    # Test klasörü
+        run: ./test_sunshine --gtest_color=yes --gtest_filter='LinuxDisplaySettings*:ConfigDefaultsTest.*:ConfigPersistenceTest.*:ConfigConsistencyTest.*:DisplayDevice*'   # Yeni ve etkilenen testler
+      - name: Check the Linux display tool on the virtual desktop   # Gerçek xrandr ile duman testi
+        run: |                                            # Kabuk betiği
+          sudo apt-get install -y x11-xserver-utils       # xrandr aracını kur
+          xrandr --query | head -20                       # Sanal ekranın modlarını göster
+      - name: Run the full test suite                     # Tüm C++ test takımı
+        working-directory: build/tests                    # Test klasörü
+        run: ./test_sunshine --gtest_color=yes --gtest_output=xml:test_results.xml   # Upstream CI ile aynı komut
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2  — test sonuçlarını sakla
+        if: always()                                      # Hata olsa bile
+        with:                                             # Ayarlar
+          name: test-results                              # Artifact adı
+          path: build/tests/test_results.xml              # Dosya
+          if-no-files-found: ignore                       # Yoksa hata verme
