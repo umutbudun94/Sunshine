@@ -71,6 +71,16 @@
               <check :size="18" class="icon"></check>
               {{ $t('_common.apply') }}
             </button>
+            <button id="config-export" class="btn btn-outline-secondary" type="button" @click="exportConfig" :disabled="!config">
+              <download :size="18" class="icon"></download>
+              {{ $t('config.backup_export') }}
+            </button>
+            <label class="btn btn-outline-secondary mb-0" for="config-import">
+              <upload :size="18" class="icon"></upload>
+              {{ $t('config.backup_import') }}
+            </label>
+            <input id="config-import" type="file" accept="application/json,.json" class="visually-hidden"
+                   :disabled="!config" @change="importConfig">
           </div>
         </nav>
 
@@ -81,6 +91,13 @@
           </div>
           <div class="alert alert-success mb-4" v-if="restarted">
             <b>{{ $t('_common.success') }}</b> {{ $t('config.restart_note') }}
+          </div>
+          <div id="config-import-result" class="alert alert-info mb-4" v-if="backupMessage">
+            {{ $t(backupMessage) }}
+            <span v-if="backupSkipped.length">{{ $t('config.backup_skipped', { keys: backupSkipped.join(', ') }) }}</span>
+          </div>
+          <div id="config-import-error" class="alert alert-danger mb-4" v-if="backupError">
+            {{ $t(backupError) }}
           </div>
 
       <!-- General Tab -->
@@ -142,6 +159,7 @@
   import { computed, toRaw } from 'vue'
   import Navbar from './Navbar.vue'
   import { apiFetch } from './fetch_utils'
+  import { BackupError, backupFileName, createBackup, downloadJson, parseBackup } from './config_backup'
   import configTabs from './configs/config_tabs.json'
   import General from './configs/tabs/General.vue'
   import Inputs from './configs/tabs/Inputs.vue'
@@ -153,6 +171,7 @@
   import {
     Check,
     Cpu,
+    Download,
     FileCog,
     Gamepad2,
     Gpu,
@@ -161,6 +180,7 @@
     Search,
     Settings,
     Sliders,
+    Upload,
     Volume2,
   } from '@lucide/vue'
 
@@ -205,6 +225,7 @@
       // icons
       Cpu,
       Check,
+      Download,
       FileCog,
       Gamepad2,
       Gpu,
@@ -213,6 +234,7 @@
       Search,
       Settings,
       Sliders,
+      Upload,
       Volume2,
     },
     data() {
@@ -221,6 +243,10 @@
         saved: false,
         restarted: false,
         config: null,
+        version: "",
+        backupMessage: "",
+        backupError: "",
+        backupSkipped: [],
         currentTab: "general",
         searchQuery: "",
         hashChangeHandler: null,
@@ -288,6 +314,7 @@
           }
 
           // remove values we don't want in the config file
+          this.version = this.config.version;
           delete this.config.platform;
           delete this.config.status;
           delete this.config.version;
@@ -335,6 +362,50 @@
       },
       serialize() {
         return structuredClone(toRaw(this.config));
+      },
+      /**
+       * Download the configuration shown in the form, including unsaved edits, as a JSON backup.
+       */
+      exportConfig() {
+        const now = new Date();
+        downloadJson(backupFileName(now), createBackup(this.serialize(), this.version, now));
+      },
+      /**
+       * Configuration keys this Sunshine version understands.
+       *
+       * @returns {Set<string>} Keys from the settings tabs and from the loaded configuration.
+       */
+      knownConfigKeys() {
+        const keys = new Set(Object.keys(this.config || {}));
+        configTabs.forEach(tab => Object.keys(tab.options).forEach(key => keys.add(key)));
+        return keys;
+      },
+      /**
+       * Fill the form from a backup file chosen by the user. The settings are only stored after Save.
+       *
+       * @param {Event} event Change event of the file input.
+       * @returns {Promise<void>} Resolves when the file has been read.
+       */
+      async importConfig(event) {
+        const input = event.target;
+        const file = input.files && input.files[0];
+        if (!file) {
+          return;
+        }
+        this.backupMessage = "";
+        this.backupError = "";
+        this.backupSkipped = [];
+        try {
+          const { config, skippedKeys } = parseBackup(await file.text(), this.knownConfigKeys(), this.config);
+          Object.assign(this.config, config);
+          this.saved = this.restarted = false;
+          this.backupSkipped = skippedKeys;
+          this.backupMessage = "config.backup_imported";
+        } catch (error) {
+          this.backupError = error instanceof BackupError ? error.reason : "config.backup_error_json";
+        } finally {
+          input.value = "";
+        }
       },
       save() {
         this.saved = false;
