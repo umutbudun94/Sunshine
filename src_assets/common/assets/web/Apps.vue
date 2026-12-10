@@ -185,6 +185,12 @@
                           <folder-open :size="14" class="icon"></folder-open>
                         </button>
                       </div>
+                      <div v-if="prepPreview(c.do)" :id="`prep-cmd-do-preview-${i}`" class="form-text monospace text-break">
+                        {{ $t('apps.cmd_prep_preview') }} {{ prepPreview(c.do) }}
+                      </div>
+                      <div v-if="prepLoadTimeWarning(c.do)" :id="`prep-cmd-do-warning-${i}`" class="form-text text-warning">
+                        {{ prepLoadTimeWarning(c.do) }}
+                      </div>
                     </td>
                     <td>
                       <div class="input-group">
@@ -193,6 +199,12 @@
                         <button class="btn btn-secondary btn-sm" type="button" @click="browsePrep(i, 'undo')">
                           <folder-open :size="14" class="icon"></folder-open>
                         </button>
+                      </div>
+                      <div v-if="prepPreview(c.undo)" :id="`prep-cmd-undo-preview-${i}`" class="form-text monospace text-break">
+                        {{ $t('apps.cmd_prep_preview') }} {{ prepPreview(c.undo) }}
+                      </div>
+                      <div v-if="prepLoadTimeWarning(c.undo)" :id="`prep-cmd-undo-warning-${i}`" class="form-text text-warning">
+                        {{ prepLoadTimeWarning(c.undo) }}
                       </div>
                     </td>
                     <td v-if="platform === 'windows'" class="align-middle">
@@ -571,6 +583,7 @@
   import Navbar from './Navbar.vue'
   import Checkbox from './Checkbox.vue'
   import { apiFetch } from './fetch_utils'
+  import { loadTimeVariables, previewPrepCommand } from './prep_preview'
   import SunshineVersion from './sunshine_version'
   import { Modal } from 'bootstrap/dist/js/bootstrap'
   import {
@@ -791,6 +804,25 @@
         .catch((e) => console.error(e));
     },
     methods: {
+      /**
+       * Preview a prep command with example stream values.
+       *
+       * @param {string} command Prep command.
+       * @returns {string} Expanded command, or an empty string if it uses no stream variables.
+       */
+      prepPreview(command) {
+        return previewPrepCommand(command, this.editForm?.name)
+      },
+      /**
+       * Warn about stream variables written as `$(NAME)`, which Sunshine fills in before any stream starts.
+       *
+       * @param {string} command Prep command.
+       * @returns {string} Warning text, or an empty string if the command has no such variables.
+       */
+      prepLoadTimeWarning(command) {
+        const names = loadTimeVariables(command)
+        return names.length ? this.$t('apps.cmd_prep_load_time', { vars: names.map((name) => `$(${name})`).join(', ') }) : ''
+      },
       newApp() {
         this.editForm = {
           name: "",
