@@ -52,6 +52,7 @@
     "cmd_note": "If the path to the command executable contains spaces, you must enclose it in double quotes.",
     "cmd_prep_desc": "A list of commands to be run before/after this application. If any of the prep-commands fail, starting the application is aborted.",
     "cmd_prep_name": "Command Preparations",
+    "cmd_prep_preview": "Example with a 1920x1080, 60 FPS client:",
     "covers_found": "Covers Found",
     "cover_search_hint": "Search names should match IGDB naming conventions.",
     "delete": "Delete",
