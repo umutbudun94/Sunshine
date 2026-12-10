@@ -1,6 +1,6 @@
 name: odev-ci                                             # İş akışının adı (Actions sayfasında görünür)
 
-# Ödev yeniliklerini (4 commit) upstream'in temel commit'ine uygular, odev-yenilikler dalına iter,  # Amaç
+# Ödev yeniliklerini (4 commit) upstream'in temel commit'ine uygular, odev-yenilikler-v2 dalına iter,  # Amaç
 # web arayüzü testlerini ve Linux derlemesiyle tüm C++ test takımını çalıştırır.  # Ne doğrulanıyor
 on:                                                       # Ne zaman çalışacağı
   push:                                                   # Push olduğunda
@@ -12,7 +12,8 @@ permissions: {}                                           # Varsayılan izin yok
 
 env:                                                      # Bütün işlerde geçerli değişkenler
   BASE: 3c65730a2bc9bd43eadefb50f72baff948c91644          # Upstream SunshineStream/Sunshine temel commit'i
-  PATCH_SHA256: 41a4411cd8c58104a380b63256af275617ea0edb45c1a125d07230690dcbca54   # Yamanın beklenen özeti
+  PATCH_SHA256: 1b443dc3058141f313394eb799b0e4196040f0022156ef83af33f29b10aecbfd   # Yamanın beklenen özeti (v2: inceleme düzeltmeleri)
+  TARGET: odev-yenilikler-v2                              # Sonucun itileceği dal (eski dal korunur, geçmiş yeniden yazılmaz)
 
 jobs:                                                     # İşler
   apply:                                                  # 1. iş: yamayı uygula ve dalı it
@@ -38,10 +39,10 @@ jobs:                                                     # İşler
           set -euo pipefail                               # Hata olursa dur
           git config user.name "Umut Büdün"               # Commit yapan adı
           git config user.email "umutbudun94@users.noreply.github.com"   # Commit yapan e-postası
-          git checkout -B odev-yenilikler "$BASE"         # Temel commit'ten yeni dal
+          git checkout -B "$TARGET" "$BASE"               # Temel commit'ten yeni dal
           git am --committer-date-is-author-date "$RUNNER_TEMP/odev.patch"   # Dört commit'i uygula
           git log --oneline "$BASE"..HEAD                 # Uygulanan commit'leri göster
-          git push origin odev-yenilikler                 # Dalı it (commit tarihleri sabit olduğu için tekrar çalıştırmada aynı SHA)
+          git push origin "$TARGET"                       # Dalı it (commit tarihleri sabit olduğu için tekrar çalıştırmada aynı SHA)
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"   # Başı aktar
 
   web:                                                    # 2. iş: web arayüzü testleri
@@ -101,13 +102,14 @@ jobs:                                                     # İşler
           chmod +x ./scripts/linux_build.sh               # Çalıştırılabilir yap
           ./scripts/linux_build.sh --skip-cleanup --skip-package --ubuntu-test-repo --appimage-build   # Upstream CI ile aynı seçenekler
       - uses: LizardByte/actions/actions/virtual_desktop@81873587bacc6842098865a35bbb32f2f21cee3b  # v2026.1123.33249  — sanal masaüstü (X11)
-      - name: Run the new and affected tests              # Önce yeniliklerin testleri
-        working-directory: build/tests                    # Test klasörü
-        run: ./test_sunshine --gtest_color=yes --gtest_filter='LinuxDisplaySettings*:ConfigDefaultsTest.*:ConfigPersistenceTest.*:ConfigConsistencyTest.*:DisplayDevice*'   # Yeni ve etkilenen testler
       - name: Check the Linux display tool on the virtual desktop   # Gerçek xrandr ile duman testi
         run: |                                            # Kabuk betiği
-          sudo apt-get install -y x11-xserver-utils       # xrandr aracını kur
+          sudo apt-get install -y x11-xserver-utils       # xrandr aracını kur (gerçek masaüstü testi bunu kullanır)
+          echo "DISPLAY=$DISPLAY"                         # Sanal masaüstünün adresini yaz
           xrandr --query | head -20                       # Sanal ekranın modlarını göster
+      - name: Run the new and affected tests              # Yeniliklerin testleri (gerçek xrandr testi dahil)
+        working-directory: build/tests                    # Test klasörü
+        run: ./test_sunshine --gtest_color=yes --gtest_filter='LinuxDisplaySettings*:ConfigDefaultsTest.*:ConfigPersistenceTest.*:ConfigConsistencyTest.*:DisplayDevice*'   # Yeni ve etkilenen testler
       - name: Run the full test suite                     # Tüm C++ test takımı
         working-directory: build/tests                    # Test klasörü
         run: ./test_sunshine --gtest_color=yes --gtest_output=xml:test_results.xml   # Upstream CI ile aynı komut
