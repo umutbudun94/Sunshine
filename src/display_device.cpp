@@ -42,6 +42,10 @@
   #include <display_device/macos/settings_manager.h>
 #endif
 
+#ifdef __linux__
+  #include "platform/linux/display_settings.h"
+#endif
+
 namespace display_device {
   namespace {
     constexpr std::chrono::milliseconds DEFAULT_RETRY_INTERVAL {5000};
@@ -718,7 +722,7 @@ namespace display_device {
       return true;
     }
 
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)
     /**
      * @brief Create the persistence object shared by the settings manager and the revert loop.
      * @param persistence_filepath File location for saving persistent state.
@@ -754,6 +758,17 @@ namespace display_device {
         std::make_shared<sunshine_audio_context_t>(),
         std::make_unique<MacPersistentState>(make_persistence_watch(persistence_filepath)),
         MacWorkarounds {}
+      );
+#elif defined(__linux__)
+      const auto backend {platf::display_settings::parse_backend_name(video_config.dd.linux_backend)};
+      if (!backend && !video_config.dd.linux_backend.empty() && video_config.dd.linux_backend != "auto") {
+        BOOST_LOG(warning) << "Unknown dd_linux_backend \"" << video_config.dd.linux_backend << "\"; detecting the display tool automatically.";
+      }
+      return std::make_unique<platf::display_settings::linux_settings_manager_t>(
+        backend,
+        platf::display_settings::run_command,
+        platf::display_settings::read_env,
+        make_persistence_watch(persistence_filepath)
       );
 #else
       return nullptr;

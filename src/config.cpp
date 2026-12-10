@@ -790,7 +790,8 @@ namespace config {
       3s,  // config_revert_delay
       {},  // config_revert_on_disconnect
       {},  // mode_remapping
-      {}  // wa
+      {},  // wa
+      "auto"  // linux_backend
     },  // display_device
 
     0,  // max_bitrate
@@ -1787,6 +1788,7 @@ namespace config {
       }
     }
     bool_f(vars, "dd_config_revert_on_disconnect", video.dd.config_revert_on_disconnect);
+    string_f(vars, "dd_linux_backend", video.dd.linux_backend);
     generic_f(vars, "dd_mode_remapping", video.dd.mode_remapping, dd::mode_remapping_from_view);
     {
       int value = 0;
