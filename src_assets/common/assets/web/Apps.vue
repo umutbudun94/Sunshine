@@ -185,6 +185,9 @@
                           <folder-open :size="14" class="icon"></folder-open>
                         </button>
                       </div>
+                      <div v-if="prepPreview(c.do)" :id="`prep-cmd-do-preview-${i}`" class="form-text monospace text-break">
+                        {{ $t('apps.cmd_prep_preview') }} {{ prepPreview(c.do) }}
+                      </div>
                     </td>
                     <td>
                       <div class="input-group">
@@ -193,6 +196,9 @@
                         <button class="btn btn-secondary btn-sm" type="button" @click="browsePrep(i, 'undo')">
                           <folder-open :size="14" class="icon"></folder-open>
                         </button>
+                      </div>
+                      <div v-if="prepPreview(c.undo)" :id="`prep-cmd-undo-preview-${i}`" class="form-text monospace text-break">
+                        {{ $t('apps.cmd_prep_preview') }} {{ prepPreview(c.undo) }}
                       </div>
                     </td>
                     <td v-if="platform === 'windows'" class="align-middle">
@@ -571,6 +577,7 @@
   import Navbar from './Navbar.vue'
   import Checkbox from './Checkbox.vue'
   import { apiFetch } from './fetch_utils'
+  import { previewPrepCommand } from './prep_preview'
   import SunshineVersion from './sunshine_version'
   import { Modal } from 'bootstrap/dist/js/bootstrap'
   import {
@@ -791,6 +798,15 @@
         .catch((e) => console.error(e));
     },
     methods: {
+      /**
+       * Preview a prep command with example stream values.
+       *
+       * @param {string} command Prep command.
+       * @returns {string} Expanded command, or an empty string if it uses no stream variables.
+       */
+      prepPreview(command) {
+        return previewPrepCommand(command, this.editForm?.name)
+      },
       newApp() {
         this.editForm = {
           name: "",
