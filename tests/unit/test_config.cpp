@@ -67,6 +67,10 @@ TEST(ConfigDefaultsTest, TreatsFp16SdrCapturesAsLinear) {
   EXPECT_FALSE(config::video.fp16_sdr_gamma_encoded);
 }
 
+TEST(ConfigDefaultsTest, DetectsTheLinuxDisplayToolAutomatically) {
+  EXPECT_EQ(config::video.dd.linux_backend, "auto");
+}
+
 TEST(ConfigDefaultsTest, PreservesAmdEncoderNumericDefaults) {
   EXPECT_EQ(config::video.amd.amd_usage_h264, 1);
   EXPECT_EQ(config::video.amd.amd_usage_hevc, 1);
@@ -218,6 +222,21 @@ TEST_F(ConfigPersistenceTest, ParsesFp16SdrGammaEncodedOption) {
 
   config::apply_config_for_test("fp16_sdr_gamma_encoded = disabled\n");
   EXPECT_FALSE(config::video.fp16_sdr_gamma_encoded);
+}
+
+/**
+ * @brief Verify the Linux display tool option is read from the configuration file.
+ */
+TEST_F(ConfigPersistenceTest, ParsesTheLinuxDisplayTool) {
+  const auto apps_file = config_file().parent_path() / "sunshine_test_config_apps.json";
+  ASSERT_EQ(file_handler::write_file(apps_file.string().c_str(), "{}"), 0);
+  config::stream.file_apps = apps_file.string();
+
+  config::apply_config_for_test("dd_linux_backend = kscreen-doctor\n");
+  EXPECT_EQ(config::video.dd.linux_backend, "kscreen-doctor");
+
+  config::apply_config_for_test("dd_linux_backend = auto\n");
+  EXPECT_EQ(config::video.dd.linux_backend, "auto");
 }
 
 /**

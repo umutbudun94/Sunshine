@@ -1151,7 +1151,7 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
         <td>Description</td>
         <td colspan="2">
             Perform mandatory verification and additional configuration for the display device.
-            @note{Applies to Windows only.}
+            @note{Applies to Windows and Linux. On Linux, see [dd_linux_backend](#dd_linux_backend).}
         </td>
     </tr>
     <tr>
@@ -1181,11 +1181,11 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     </tr>
     <tr>
         <td>ensure_primary</td>
-        <td>Activate the display if it's currently inactive and make it primary.</td>
+        <td>Activate the display if it's currently inactive and make it primary. (Windows only; on Linux this works like <code>verify_only</code>.)</td>
     </tr>
     <tr>
         <td>ensure_only_display</td>
-        <td>Activate the display if it's currently inactive and disable all others.</td>
+        <td>Activate the display if it's currently inactive and disable all others. (Windows only; on Linux this works like <code>verify_only</code>.)</td>
     </tr>
 </table>
 
@@ -1197,7 +1197,7 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
         <td colspan="2">
             Perform additional resolution configuration for the display device.
             @note{"Optimize game settings" must be enabled in Moonlight for this option to work.}
-            @note{Applies to Windows only.}
+            @note{Applies to Windows and Linux. On Linux, see [dd_linux_backend](#dd_linux_backend).}
         </td>
     </tr>
     <tr>
@@ -1233,7 +1233,7 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
         <td colspan="2">
             Specify manual resolution to be used.
             @note{[dd_resolution_option](#dd_resolution_option) must be set to `manual`}
-            @note{Applies to Windows only.}
+            @note{Applies to Windows and Linux. On Linux, see [dd_linux_backend](#dd_linux_backend).}
         </td>
     </tr>
     <tr>
@@ -1255,7 +1255,7 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
         <td>Description</td>
         <td colspan="2">
             Perform additional refresh rate configuration for the display device.
-            @note{Applies to Windows only.}
+            @note{Applies to Windows and Linux. On Linux, see [dd_linux_backend](#dd_linux_backend).}
         </td>
     </tr>
     <tr>
@@ -1291,7 +1291,7 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
         <td colspan="2">
             Specify manual refresh rate to be used.
             @note{[dd_refresh_rate_option](#dd_refresh_rate_option) must be set to `manual`}
-            @note{Applies to Windows only.}
+            @note{Applies to Windows and Linux. On Linux, see [dd_linux_backend](#dd_linux_backend).}
         </td>
     </tr>
     <tr>
@@ -1373,7 +1373,7 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
         <td colspan="2">
             Additional delay in milliseconds to wait before reverting configuration when the app has been closed or the last session terminated.
             Main purpose is to provide a smoother transition when quickly switching between apps.
-            @note{Applies to Windows only.}
+            @note{Applies to Windows and Linux. On Linux, see [dd_linux_backend](#dd_linux_backend).}
         </td>
     </tr>
     <tr>
@@ -1398,7 +1398,7 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
             When enabled, display configuration is reverted upon disconnect of all clients instead of app close or last session termination.
             This can be useful for returning to physical usage of the host machine without closing the active app.
             @warning{Some applications may not function properly when display configuration is changed while active.}
-            @note{Applies to Windows only.}
+            @note{Applies to Windows and Linux. On Linux, see [dd_linux_backend](#dd_linux_backend).}
         </td>
     </tr>
     <tr>
@@ -1410,6 +1410,52 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
         <td colspan="2">@code{}
             dd_config_revert_on_disconnect = enabled
             @endcode</td>
+    </tr>
+</table>
+
+### dd_linux_backend
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Tool used to change the resolution and refresh rate on Linux when
+            [dd_configuration_option](#dd_configuration_option) is enabled.
+            Sunshine saves the original mode before the first change and restores it after the stream,
+            also on the next start after a crash. If the client asks for a mode the display does not support,
+            the closest mode with the same aspect ratio is used.
+            HDR and changing the primary display are not supported on Linux.
+            @note{Applies to Linux only. GNOME on Wayland is not supported.}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            auto
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            dd_linux_backend = kscreen-doctor
+            @endcode</td>
+    </tr>
+    <tr>
+        <td rowspan="4">Choices</td>
+        <td>auto</td>
+        <td>Use kscreen-doctor on KDE Plasma, wlr-randr on other Wayland compositors and xrandr on X11.</td>
+    </tr>
+    <tr>
+        <td>xrandr</td>
+        <td>X11 desktops.</td>
+    </tr>
+    <tr>
+        <td>wlr-randr</td>
+        <td>wlroots compositors such as Sway, Hyprland and river.</td>
+    </tr>
+    <tr>
+        <td>kscreen-doctor</td>
+        <td>KDE Plasma (X11 and Wayland).</td>
     </tr>
 </table>
 
@@ -1450,7 +1496,7 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
             @note{First entry to be matched in the list is the one that will be used.}
             @tip{`requested_resolution` and `final_resolution` can be omitted for `refresh_rate_only` group.}
             @tip{`requested_fps` and `final_refresh_rate` can be omitted for `resolution_only` group.}
-            @note{Applies to Windows only.}
+            @note{Applies to Windows and Linux. On Linux, see [dd_linux_backend](#dd_linux_backend).}
         </td>
     </tr>
     <tr>
