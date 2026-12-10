@@ -1,7 +1,6 @@
 <script setup>
 import { ref } from 'vue'
 import { Trash2 } from '@lucide/vue'
-import PlatformLayout from '../../../PlatformLayout.vue'
 import Checkbox from "../../../Checkbox.vue";
 
 const props = defineProps({
@@ -13,6 +12,14 @@ const config = ref(props.config)
 const REFRESH_RATE_ONLY = "refresh_rate_only"
 const RESOLUTION_ONLY = "resolution_only"
 const MIXED = "mixed"
+
+/**
+ * Linux applies the resolution and refresh rate with a desktop tool, so the
+ * options that need a full display topology API stay Windows-only.
+ */
+const isLinux = () => props.platform === 'linux'
+const isSupported = () => props.platform === 'windows' || isLinux()
+const LINUX_BACKENDS = ['auto', 'xrandr', 'wlr-randr', 'kscreen-doctor']
 
 function canBeRemapped() {
   return (config.value.dd_resolution_option === "auto" || config.value.dd_refresh_rate_option === "auto")
@@ -49,8 +56,7 @@ function addRemappingEntry() {
 </script>
 
 <template>
-  <PlatformLayout :platform="platform">
-    <template #windows>
+  <template v-if="isSupported()">
       <div class="mb-3 accordion">
         <div class="accordion-item">
           <h2 class="accordion-header">
@@ -71,10 +77,23 @@ function addRemappingEntry() {
                 <select id="dd_configuration_option" class="form-select" v-model="config.dd_configuration_option">
                   <option value="disabled">{{ $t('_common.disabled_def') }}</option>
                   <option value="verify_only">{{ $t('config.dd_config_verify_only') }}</option>
-                  <option value="ensure_active">{{ $t('config.dd_config_ensure_active') }}</option>
-                  <option value="ensure_primary">{{ $t('config.dd_config_ensure_primary') }}</option>
-                  <option value="ensure_only_display">{{ $t('config.dd_config_ensure_only_display') }}</option>
+                  <option value="ensure_active" v-if="!isLinux()">{{ $t('config.dd_config_ensure_active') }}</option>
+                  <option value="ensure_primary" v-if="!isLinux()">{{ $t('config.dd_config_ensure_primary') }}</option>
+                  <option value="ensure_only_display" v-if="!isLinux()">{{ $t('config.dd_config_ensure_only_display') }}</option>
                 </select>
+              </div>
+
+              <!-- Linux display tool -->
+              <div class="mb-3" v-if="isLinux() && config.dd_configuration_option !== 'disabled'">
+                <label for="dd_linux_backend" class="form-label">
+                  {{ $t('config.dd_linux_backend') }}
+                </label>
+                <select id="dd_linux_backend" class="form-select" v-model="config.dd_linux_backend">
+                  <option v-for="backend in LINUX_BACKENDS" :key="backend" :value="backend">
+                    {{ backend === 'auto' ? $t('config.dd_linux_backend_auto') : backend }}
+                  </option>
+                </select>
+                <div class="form-text">{{ $t('config.dd_linux_backend_desc') }}</div>
               </div>
 
               <!-- Resolution option -->
@@ -124,7 +143,7 @@ function addRemappingEntry() {
               </div>
 
               <!-- HDR option -->
-              <div class="mb-3" v-if="config.dd_configuration_option !== 'disabled'">
+              <div class="mb-3" v-if="!isLinux() && config.dd_configuration_option !== 'disabled'">
                 <label for="dd_hdr_option" class="form-label">
                   {{ $t('config.dd_hdr_option') }}
                 </label>
@@ -253,12 +272,5 @@ function addRemappingEntry() {
           </div>
         </div>
       </div>
-    </template>
-    <template #freebsd>
-    </template>
-    <template #linux>
-    </template>
-    <template #macos>
-    </template>
-  </PlatformLayout>
+  </template>
 </template>
