@@ -1,6 +1,6 @@
 name: odev-ci                                             # İş akışının adı (Actions sayfasında görünür)
 
-# Ödev yeniliklerini (4 commit) upstream'in temel commit'ine uygular, odev-yenilikler-v2 dalına iter,  # Amaç
+# Ödev yeniliklerini (4 commit) upstream'in temel commit'ine uygular, odev-yenilikler-v3 dalına iter,  # Amaç
 # web arayüzü testlerini ve Linux derlemesiyle tüm C++ test takımını çalıştırır.  # Ne doğrulanıyor
 on:                                                       # Ne zaman çalışacağı
   push:                                                   # Push olduğunda
@@ -12,8 +12,8 @@ permissions: {}                                           # Varsayılan izin yok
 
 env:                                                      # Bütün işlerde geçerli değişkenler
   BASE: 3c65730a2bc9bd43eadefb50f72baff948c91644          # Upstream SunshineStream/Sunshine temel commit'i
-  PATCH_SHA256: 1b443dc3058141f313394eb799b0e4196040f0022156ef83af33f29b10aecbfd   # Yamanın beklenen özeti (v2: inceleme düzeltmeleri)
-  TARGET: odev-yenilikler-v2                              # Sonucun itileceği dal (eski dal korunur, geçmiş yeniden yazılmaz)
+  PATCH_SHA256: 7b76c55922fca369f483a814b71fb036fd4df1fff0e953afde500c5afca89f5d   # Yamanın beklenen özeti (v3: ikinci inceleme düzeltmeleri)
+  TARGET: odev-yenilikler-v3                              # Sonucun itileceği dal (eski dallar korunur, geçmiş yeniden yazılmaz)
 
 jobs:                                                     # İşler
   apply:                                                  # 1. iş: yamayı uygula ve dalı it
@@ -104,12 +104,29 @@ jobs:                                                     # İşler
       - uses: LizardByte/actions/actions/virtual_desktop@81873587bacc6842098865a35bbb32f2f21cee3b  # v2026.1123.33249  — sanal masaüstü (X11)
       - name: Check the Linux display tool on the virtual desktop   # Gerçek xrandr ile duman testi
         run: |                                            # Kabuk betiği
-          sudo apt-get install -y x11-xserver-utils       # xrandr aracını kur (gerçek masaüstü testi bunu kullanır)
+          sudo apt-get install -y x11-xserver-utils xvfb  # xrandr aracını ve ayrı X sunucusunu kur (gerçek masaüstü testleri bunları kullanır)
           echo "DISPLAY=$DISPLAY"                         # Sanal masaüstünün adresini yaz
           xrandr --query | head -20                       # Sanal ekranın modlarını göster
       - name: Run the new and affected tests              # Yeniliklerin testleri (gerçek xrandr testi dahil)
         working-directory: build/tests                    # Test klasörü
         run: ./test_sunshine --gtest_color=yes --gtest_filter='LinuxDisplaySettings*:ConfigDefaultsTest.*:ConfigPersistenceTest.*:ConfigConsistencyTest.*:DisplayDevice*'   # Yeni ve etkilenen testler
+      - name: Switch a real display mode with xrandr      # Gerçek X sunucusunda çözünürlük değiştirme ve geri alma
+        working-directory: build/tests                    # Test klasörü
+        run: |                                            # Kabuk betiği
+          set -euxo pipefail                              # Hata olursa dur, komutları yaz
+          Xvfb :99 -screen 0 2560x1440x24 &               # Ayrı bir X sunucusu başlat (en büyük boyut 2560x1440)
+          sleep 3                                         # Sunucunun açılmasını bekle
+          export DISPLAY=:99                              # Testler bu sunucuyu kullansın
+          xrandr --newmode 1920x1080 148.50 1920 2008 2052 2200 1080 1084 1089 1125 +hsync +vsync   # 1920x1080 60 Hz zamanlaması (CEA-861)
+          xrandr --newmode 1280x720 74.25 1280 1390 1430 1650 720 725 730 750 +hsync +vsync         # 1280x720 60 Hz zamanlaması (CEA-861)
+          xrandr --addmode screen 1920x1080               # Modu ekrana ekle
+          xrandr --addmode screen 1280x720                # İkinci modu ekle
+          xrandr --output screen --mode 1920x1080         # Başlangıç modu 1920x1080
+          xrandr --query                                  # Başlangıç durumunu göster
+          ./test_sunshine --gtest_color=no --gtest_filter='LinuxDisplaySettingsDesktop.*' 2>&1 | tee real-switch.log   # Gerçek ekran testlerini çalıştır
+          grep -q '\[  PASSED  \] 2 tests' real-switch.log  # İki testin de atlanmadan geçtiğini doğrula
+          ! grep -q 'SKIPPED' real-switch.log             # Atlanan test olmamalı
+          xrandr --query                                  # Testten sonra mod geri alınmış olmalı (1920x1080*)
       - name: Run the full test suite                     # Tüm C++ test takımı
         working-directory: build/tests                    # Test klasörü
         run: ./test_sunshine --gtest_color=yes --gtest_output=xml:test_results.xml   # Upstream CI ile aynı komut
