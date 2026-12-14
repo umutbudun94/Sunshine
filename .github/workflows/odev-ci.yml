@@ -12,7 +12,7 @@ permissions: {}                                           # Varsayılan izin yok
 
 env:                                                      # Bütün işlerde geçerli değişkenler
   BASE: 3c65730a2bc9bd43eadefb50f72baff948c91644          # Upstream SunshineStream/Sunshine temel commit'i
-  PATCH_SHA256: 7b76c55922fca369f483a814b71fb036fd4df1fff0e953afde500c5afca89f5d   # Yamanın beklenen özeti (v3: ikinci inceleme düzeltmeleri)
+  PATCH_SHA256: 8294681ae17db2e9aa08fed9f8869c84ccf1a7c4f8cf3de98fe5fd8ab1c7a7fd   # Yamanın beklenen özeti (v3: ikinci inceleme düzeltmeleri)
   TARGET: odev-yenilikler-v3                              # Sonucun itileceği dal (eski dallar korunur, geçmiş yeniden yazılmaz)
 
 jobs:                                                     # İşler
