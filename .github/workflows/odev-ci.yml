@@ -114,9 +114,9 @@ jobs:                                                     # İşler
         working-directory: build/tests                    # Test klasörü
         run: |                                            # Kabuk betiği
           set -euxo pipefail                              # Hata olursa dur, komutları yaz
-          Xvfb :99 -screen 0 2560x1440x24 &               # Ayrı bir X sunucusu başlat (en büyük boyut 2560x1440)
+          Xvfb :98 -screen 0 2560x1440x24 &               # Ayrı bir X sunucusu başlat (:99 sanal masaüstünde kullanılıyor; en büyük boyut 2560x1440)
           sleep 3                                         # Sunucunun açılmasını bekle
-          export DISPLAY=:99                              # Testler bu sunucuyu kullansın
+          export DISPLAY=:98                              # Testler bu sunucuyu kullansın
           xrandr --newmode 1920x1080 148.50 1920 2008 2052 2200 1080 1084 1089 1125 +hsync +vsync   # 1920x1080 60 Hz zamanlaması (CEA-861)
           xrandr --newmode 1280x720 74.25 1280 1390 1430 1650 720 725 730 750 +hsync +vsync         # 1280x720 60 Hz zamanlaması (CEA-861)
           xrandr --addmode screen 1920x1080               # Modu ekrana ekle
