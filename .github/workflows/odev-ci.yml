@@ -114,15 +114,77 @@ jobs:                                                     # İşler
         working-directory: build/tests                    # Test klasörü
         run: |                                            # Kabuk betiği
           set -euxo pipefail                              # Hata olursa dur, komutları yaz
+          cat > "$RUNNER_TEMP/xvfb_modes.py" <<'PYEOF'    # Xvfb'ye gerçek zamanlamalı modlar ekleyen yardımcı (aşağıdaki Python)
+          """Give the Xvfb output real display modes for the CI mode-switch test.
+
+          Xvfb only keeps a user-made mode while the X client that made it is connected, so
+          `xrandr --newmode` followed by `xrandr --addmode` cannot work. This script creates the
+          modes, adds them to the output, switches to the first one and stays connected.
+          """
+          import ctypes as C                                         # call libX11 and libXrandr directly
+          import sys                                                 # read the display name from the command line
+          import time                                                # keep the connection open
+
+          X = C.CDLL('libX11.so.6')                                  # X client library
+          R = C.CDLL('libXrandr.so.2')                               # RandR extension library
+
+
+          class ModeInfo(C.Structure):                               # layout of XRRModeInfo from Xrandr.h
+              _fields_ = [('id', C.c_ulong), ('width', C.c_uint), ('height', C.c_uint), ('dotClock', C.c_ulong),
+                          ('hSyncStart', C.c_uint), ('hSyncEnd', C.c_uint), ('hTotal', C.c_uint), ('hSkew', C.c_uint),
+                          ('vSyncStart', C.c_uint), ('vSyncEnd', C.c_uint), ('vTotal', C.c_uint),
+                          ('name', C.c_char_p), ('nameLength', C.c_uint), ('modeFlags', C.c_ulong)]
+
+
+          class ScreenResources(C.Structure):                        # layout of XRRScreenResources from Xrandr.h
+              _fields_ = [('timestamp', C.c_ulong), ('configTimestamp', C.c_ulong), ('ncrtc', C.c_int),
+                          ('crtcs', C.POINTER(C.c_ulong)), ('noutput', C.c_int), ('outputs', C.POINTER(C.c_ulong)),
+                          ('nmode', C.c_int), ('modes', C.POINTER(ModeInfo))]
+
+
+          X.XOpenDisplay.restype = C.c_void_p                        # Display* is a pointer
+          X.XDefaultRootWindow.restype = C.c_ulong                   # Window is an XID
+          R.XRRGetScreenResources.restype = C.POINTER(ScreenResources)   # returns XRRScreenResources*
+          R.XRRCreateMode.restype = C.c_ulong                        # returns the new RRMode XID
+
+          HSYNC_POSITIVE, VSYNC_POSITIVE = 0x1, 0x4                  # RR_HSyncPositive | RR_VSyncPositive
+          MODES = [                                                  # CEA-861 timings: name, size, pixel clock, h/v sync and totals
+              (b'1920x1080', 1920, 1080, 148500000, 2008, 2052, 2200, 1084, 1089, 1125),
+              (b'1280x720', 1280, 720, 74250000, 1390, 1430, 1650, 725, 730, 750),
+          ]
+
+          display = X.XOpenDisplay(sys.argv[1].encode())             # connect to the X server, e.g. ":98"
+          if not display:                                            # no server: fail the CI step
+              sys.exit('cannot open display ' + sys.argv[1])
+          dpy = C.c_void_p(display)                                  # wrap the pointer for ctypes calls
+          root = C.c_ulong(X.XDefaultRootWindow(dpy))                # root window of the default screen
+          resources = R.XRRGetScreenResources(dpy, root)             # outputs, CRTCs and modes of the screen
+          output = C.c_ulong(resources.contents.outputs[0])          # Xvfb has a single output named "screen"
+          crtc = C.c_ulong(resources.contents.crtcs[0])              # and a single CRTC
+
+          ids = []                                                   # XIDs of the created modes
+          for name, w, h, clock, hs, he, ht, vs, ve, vt in MODES:    # create every mode and attach it to the output
+              info = ModeInfo(0, w, h, clock, hs, he, ht, 0, vs, ve, vt, name, len(name), HSYNC_POSITIVE | VSYNC_POSITIVE)
+              mode = R.XRRCreateMode(dpy, root, C.byref(info))       # register the mode with the server
+              R.XRRAddOutputMode(dpy, output, C.c_ulong(mode))       # the output now references it, so it outlives this client
+              ids.append(mode)                                       # remember the XID
+
+          outputs = (C.c_ulong * 1)(output.value)                    # the CRTC drives this one output
+          status = R.XRRSetCrtcConfig(dpy, resources, crtc, C.c_ulong(0), 0, 0, C.c_ulong(ids[0]), 1, outputs, 1)   # switch to 1920x1080, normal rotation
+          X.XSync(dpy, 0)                                            # wait until the server processed every request
+          if status != 0:                                            # RRSetConfigSuccess is 0
+              sys.exit('could not switch to 1920x1080')              # fail the CI step
+          print('ready', flush=True)                                 # tell the CI step that the modes exist
+          while True:                                                # Xvfb drops the modes when this client disconnects,
+              time.sleep(3600)                                       # so stay connected until the step ends
+          PYEOF
           Xvfb :98 -screen 0 2560x1440x24 &               # Ayrı bir X sunucusu başlat (:99 sanal masaüstünde kullanılıyor; en büyük boyut 2560x1440)
           sleep 3                                         # Sunucunun açılmasını bekle
           export DISPLAY=:98                              # Testler bu sunucuyu kullansın
-          xrandr --newmode 1920x1080 148.50 1920 2008 2052 2200 1080 1084 1089 1125 +hsync +vsync   # 1920x1080 60 Hz zamanlaması (CEA-861)
-          xrandr --newmode 1280x720 74.25 1280 1390 1430 1650 720 725 730 750 +hsync +vsync         # 1280x720 60 Hz zamanlaması (CEA-861)
-          xrandr --addmode screen 1920x1080               # Modu ekrana ekle
-          xrandr --addmode screen 1280x720                # İkinci modu ekle
-          xrandr --output screen --mode 1920x1080         # Başlangıç modu 1920x1080
-          xrandr --query                                  # Başlangıç durumunu göster
+          python3 "$RUNNER_TEMP/xvfb_modes.py" :98 > "$RUNNER_TEMP/modes.log" &   # Modları ekle ve bağlantıyı açık tut
+          for i in $(seq 1 20); do grep -q ready "$RUNNER_TEMP/modes.log" && break; sleep 0.5; done   # Yardımcının hazır olmasını bekle
+          grep -q ready "$RUNNER_TEMP/modes.log"          # Hazır değilse adım başarısız olsun
+          xrandr --query                                  # Başlangıç durumu: 1920x1080 ve 1280x720 modları, 1920x1080 seçili
           ./test_sunshine --gtest_color=no --gtest_filter='LinuxDisplaySettingsDesktop.*' 2>&1 | tee real-switch.log   # Gerçek ekran testlerini çalıştır
           grep -q '\[  PASSED  \] 2 tests' real-switch.log  # İki testin de atlanmadan geçtiğini doğrula
           ! grep -q 'SKIPPED' real-switch.log             # Atlanan test olmamalı
